@@ -1,0 +1,101 @@
+--- a/install.sh
++++ b/install.sh
+@@ -2360,6 +2360,20 @@
+ 		exit_install 1
+ 	}
+ 
++	# AC1900P R1. stunnel/static-curl 8.24.0 linux-armv5-musl.
++	# https://github.com/stunnel/static-curl/releases/tag/8.24.0
++	local r1bin="$DIR/bin/curl-fancyss" r1out=""
++	echo_date "[AC1900P R1] 检查独立 curl 8.24.0 与本地 SOCKS5 参数"
++	if ! "$r1bin" -V 2>/dev/null | grep -q '^curl 8[.]24[.]0 '; then
++		echo_date "[AC1900P R1] curl 无法运行，停止安装"
++		exit_install 1
++	fi
++	r1out=$("$r1bin" -qsv --socks5-hostname 127.0.0.1:1 --noproxy '' --connect-timeout 2 --max-time 3 -o /dev/null https://127.0.0.1:2/ 2>&1) || :
++	case "$r1out" in
++		*"Trying 127.0.0.1:1..."*) echo_date "[AC1900P R1] 本地代理参数自检通过" ;;
++		*) echo_date "[AC1900P R1] 本地代理参数自检失败，停止安装"; exit_install 1 ;;
++	esac
++
+ 	# Non-destructive pre-flight JFFS space check before stopping plugin or deleting old files.
+ 	local PRE_SPACE_AVAL="" PRE_JFFS_FS_TYPE="" PRE_JFFS_LEB=126976 PRE_HAS_CURL_PROXY=0 PRE_HAS_SYS_ENTROPY=0 PRE_HAS_SOCAT=0
+ 	local PRE_DATA_AVAL="" PRE_DATA_FS_TYPE="" PRE_DATA_LEB=126976 PRE_DATA_WRITABLE=0 PRE_DATA_RECLAIM=0 PRE_SPACE_RECLAIM=0 PRE_SPACE_NEED=0
+@@ -2372,7 +2386,8 @@
+ 	PRE_JFFS_FS_TYPE=$(mount | awk '$3 == "/jffs" {print $5; exit}')
+ 	[ -n "${PRE_JFFS_FS_TYPE}" ] || PRE_JFFS_FS_TYPE="unknown"
+ 	[ "${PRE_JFFS_FS_TYPE}" = "ubifs" ] && PRE_JFFS_LEB=$(get_ubi_leb_size /jffs)
+-	[ -n "$(curl -V 2>/dev/null | grep -Eo proxy)" ] && PRE_HAS_CURL_PROXY=1
++	# AC1900P R1. Budget for the private static curl even on HTTPS-proxy firmware.
++	PRE_HAS_CURL_PROXY=0
+ 	system_has_entropy_daemon && PRE_HAS_SYS_ENTROPY=1
+ 	[ -n "$(which socat 2>/dev/null)" ] && PRE_HAS_SOCAT=1
+ 	PRE_DATA_AVAL=$(mount_available_kb /data)
+@@ -2680,11 +2695,9 @@
+ 
+ 	# package modify
+ 
+-	# curl-fancyss is not needed when curl in system support proxy (102 official mod and merlin mod have proxy enabled)
+-	local CURL_PROXY_FLAG=$(curl -V|grep -Eo proxy)
+-	if [ -n "${CURL_PROXY_FLAG}" ];then
+-		rm -rf /tmp/shadowsocks/bin/curl-fancyss
+-		ln -sf $(which curl) /koolshare/bin/curl-fancyss
++	# Do not follow a legacy firmware symlink when copying the executable.
++	if [ -L /koolshare/bin/curl-fancyss ] && [ "$USE_MANIFEST_INSTALL" != 1 ]; then
++		rm -f /koolshare/bin/curl-fancyss || exit_install 1
+ 	fi
+ 
+ 	if [ "$jq_source" = /usr/bin/jq ]; then
+--- a/ss/ss_shunt_engine.sh
++++ b/ss/ss_shunt_engine.sh
+@@ -1614,7 +1614,7 @@
+ }
+ 
+ probe_http() {
+-	local url code tries=2 i=0 ct=4 mt=8 has_bal=0 probed_obs=0
++	local url code r1rc tries=2 i=0 ct=4 mt=8 has_bal=0 probed_obs=0
+ 	url=$(dbus get ss_basic_furl)
+ 	case "$url" in http://*|https://*) ;; *) url=https://www.google.com/generate_204 ;; esac
+ 	if [ -s "$PWD/xray.json" ] && jq -e '(.routing.balancers // []) | length > 0' "$PWD/xray.json" >/dev/null 2>&1; then
+@@ -1637,8 +1637,11 @@
+ 				sleep 1
+ 			fi
+ 		fi
++		r1rc=0
+ 		code=$("$bins/curl-fancyss" -qs --socks5-hostname 127.0.0.1:23456 --noproxy '' \
+-			--connect-timeout "$ct" --max-time "$mt" --proto '=http,https' -o /dev/null -w '%{http_code}' -- "$url") || code=""
++			--connect-timeout "$ct" --max-time "$mt" --proto '=http,https' -o /dev/null -w '%{http_code}' -- "$url") || r1rc=$?
++		eng_log "[AC1900P R1] 代理核验 #$i curl=$r1rc HTTP=${code:-000}"
++		[ "$r1rc" = 0 ] || code=""
+ 		case "$code" in 2??|3??) return 0 ;; esac
+ 	done
+ 	return 1
+--- a/.size_manifest
++++ b/.size_manifest
+@@ -2,7 +2,7 @@
+ # rel_path	dst_rel	raw_bytes	md5	ext4_b	jffs2_b	ubifs_b
+ bin/anytls-zig	bin/anytls-zig	721552	70349e7bc379a4d0878e6cab692ba951	724992	413640	593880
+ bin/chinadns-ng	bin/chinadns-ng	312928	27d3f566c0fc26c3619a05f52342bba7	315392	314684	316816
+-bin/curl-fancyss	bin/curl-fancyss	48652	cb44b3c1228a0ba05bdb902bbb2d75df	49152	48852	49448
++bin/curl-fancyss	bin/curl-fancyss	7995740	9f9fda618070f25c2492329ad7ee8edd	7999488	8249984	8249984
+ bin/dns_cache_mgr	bin/dns_cache_mgr	38520	a144ee0b8b4cc807f0df821ba052a581	40960	24816	32664
+ bin/dnsclient	bin/dnsclient	13244	f9983288e71984f13f4e4b736f33daf5	16384	8900	12008
+ bin/geotool	bin/geotool	144396	4ff3a5ad43f69607b9e9dec9b9be742d	147456	91584	124880
+@@ -23,7 +23,7 @@
+ bin/webtestctl	bin/webtestctl	41512	f752afd4337983b14a120177adbd4bb0	45056	26948	35456
+ bin/xapi-tool	bin/xapi-tool	248248	7241b438bbbca0bdb58b2dcb286b7403	249856	155440	204400
+ bin/xray	bin/xray	6536212	bfa7cac9bb2b51ce8987aa5ae798d28c	6537216	6644016	6612848
+-install.sh	scripts/ss_install.sh	126145	ade276992e06af57791c236a82a8c26b	126976	46884	59064
++install.sh	scripts/ss_install.sh	126825	0c5394dcfaef2a4549c2f3516923335d	126976	131456	131456
+ res/app/shunt-v2.css	res/app/shunt-v2.css	355530	e49c272f884bb148eeeec1ec3a9d22ac	356352	103660	141464
+ res/app/shunt-v2.js	res/app/shunt-v2.js	1540979	38a6d501f930b9969a6d5bc32b2b9b27	1544192	710136	896248
+ res/dns_servers.json.js	res/dns_servers.json.js	11510	a684cf100695418902d97003a011cc86	12288	2600	3360
+@@ -104,7 +104,7 @@
+ ss/rules_ng2/meta/presets.json	ss/rules_ng2/meta/presets.json	8881	1f56aafe442a0ee1ae827018a21250e7	12288	2676	3408
+ ss/rules_ng2/meta/rule_counts.json	ss/rules_ng2/meta/rule_counts.json	9472	36a130753c8c36178f13bd0ca4fdab58	12288	2080	3000
+ ss/ss_shunt_dual.sh	ss/ss_shunt_dual.sh	2927	1a96a4c8cd44157c6ca558c8646a8c33	4096	1424	1928
+-ss/ss_shunt_engine.sh	ss/ss_shunt_engine.sh	96046	257fb9ad3dabc758d1912558b48d64f4	98304	39040	50368
++ss/ss_shunt_engine.sh	ss/ss_shunt_engine.sh	96160	34055bec74e6a50bc9c99804013ccf83	98304	101888	101888
+ ss/ss_shunt_helpers.sh	ss/ss_shunt_helpers.sh	15289	a9d6e22417eea16bcada862234d63155	16384	7384	9856
+ ss/ss_shunt_live.sh	ss/ss_shunt_live.sh	28695	e86624c4cdc8788bc8e1de727437125e	32768	12388	16576
+ ss/ssconfig.sh	ss/ssconfig.sh	2704	f8206bd60144adbc42de75b16a2c2365	4096	1380	1928
