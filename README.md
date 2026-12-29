@@ -1,3 +1,5 @@
+[简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [Wiki](https://github.com/marvinsir/fancyss-arm-lite-ac1900p/wiki)
+
 # FancySS ARM Lite 3.7.1 · RT-AC1900P 兼容补丁 R1
 
 在一台华硕 RT-AC1900P 上，节点测速正常，启动时却反复出现「代理通道连通性检测失败」。排查时发现，Xray 已经停止、代理端口没有监听，指定 SOCKS5 的系统 curl 依然直接访问了目标网站。
@@ -20,7 +22,7 @@ env -i /usr/sbin/curl -q -v --socks5-hostname 127.0.0.1:23456 --noproxy '' --con
 
 ## 获取安装包
 
-打开本仓库顶部的 **Actions → Build R1**，点开成功的运行记录，从 Artifacts 下载 R1。解开外层 ZIP，保留里面的 tar.gz。下载工作流产物需要登录 GitHub，过期后可以自行构建。
+打开本仓库顶部的 [Actions → Build R1](https://github.com/marvinsir/fancyss-arm-lite-ac1900p/actions/workflows/build.yml)，点开成功的运行记录，从 Artifacts 下载 R1。解开外层 ZIP，保留里面的 tar.gz。下载工作流产物需要登录 GitHub，过期后可以自行构建。
 
 也可在 Debian 13 或具备 Bash、GNU tar、gzip、xz、patch、curl、coreutils 的 Linux 上运行：
 
@@ -49,4 +51,6 @@ bash build.sh
 
 已在 QEMU Cortex-A9（禁用 VFP 和 NEON）及 ARM926 用户态模拟环境验证本地 SOCKS5 域名转发和 TLS 204。模拟测试无法覆盖真实路由器的全部内核行为。
 
-本仓库的补丁与构建脚本按 GPL-3.0 发布。上游软件及第三方组件保留各自许可。反馈时请注明机型、固件、插件版本及脱敏错误码，切勿公开登录密码、订阅地址、UUID 或完整配置。
+本仓库的补丁与构建脚本按 GPL-3.0 发布。上游软件及第三方组件保留各自许可。[反馈问题](https://github.com/marvinsir/fancyss-arm-lite-ac1900p/issues)时请注明机型、固件、插件版本及脱敏错误码，切勿公开登录密码、订阅地址、UUID 或完整配置。
+
+[FancySS](https://github.com/hq450/fancyss) · [#33587](https://github.com/hq450/fancyss/issues/33587) · [#34019](https://github.com/hq450/fancyss/issues/34019) · [R1 patch](r1.patch) · [GPL-3.0](LICENSE)
